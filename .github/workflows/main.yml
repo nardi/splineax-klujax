@@ -81,10 +81,61 @@ jobs:
           path: ./wheelhouse/*.whl
           overwrite: true
 
+  test-wheels:
+    name: Test wheels on Python ${{ matrix.python }}
+    needs:
+      - build-wheels
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.11", "3.12", "3.13", "3.14", "3.15"]
+    env:
+      PYTHON_VERSION: ${{ matrix.python }}
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+      - name: Install uv
+        uses: astral-sh/setup-uv@v6
+      - name: Download Linux (x86) wheels
+        uses: actions/download-artifact@v4
+        with:
+          name: wheels-ubuntu-latest-native
+          path: wheelhouse
+      # The tests run outside the repository, because klujax.py in the repository root would
+      # otherwise be imported instead of the installed module.
+      - name: Copy tests
+        run: cp tests.py "$RUNNER_TEMP/"
+      # Each jax minor version has its own step. A step also runs when an earlier step failed.
+      # jaxlib 0.10 has no wheels for Python 3.15.
+      - name: Test with jax 0.10
+        if: ${{ !cancelled() && matrix.python != '3.15' }}
+        env:
+          JAX_VERSION: "0.10"
+        # The wheel is installed from its file path, because the same version can also be on PyPI.
+        run: &test-wheel |
+          uv venv --clear --python "$PYTHON_VERSION" "$RUNNER_TEMP/venv"
+          uv pip install --python "$RUNNER_TEMP/venv" wheelhouse/*-"cp${PYTHON_VERSION//./}"-*.whl \
+            "jax==$JAX_VERSION.*" "jaxlib==$JAX_VERSION.*" pytest
+          cd "$RUNNER_TEMP"
+          "$RUNNER_TEMP/venv/bin/python" -m pytest tests.py
+      # jax 0.11 and later require Python 3.12 or later.
+      - name: Test with jax 0.11
+        if: ${{ !cancelled() && matrix.python != '3.11' }}
+        env:
+          JAX_VERSION: "0.11"
+        run: *test-wheel
+      - name: Test with jax 0.12
+        if: ${{ !cancelled() && matrix.python != '3.11' }}
+        env:
+          JAX_VERSION: "0.12"
+        run: *test-wheel
+
   prerelease:
     name: Publish dev wheels
     needs:
       - build-wheels
+      - test-wheels
     runs-on: ubuntu-latest
     if: github.event_name == 'workflow_dispatch'
     permissions:
@@ -176,6 +227,7 @@ jobs:
     name: Create Release
     needs:
       - build-wheels
+      - test-wheels
     runs-on: ubuntu-latest
     if: startsWith(github.ref, 'refs/tags/')
     environment: pypi
