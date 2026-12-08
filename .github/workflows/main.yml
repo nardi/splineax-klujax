@@ -9,6 +9,12 @@ on:
   pull_request:
   workflow_dispatch:
 
+# A new push to a pull request cancels the run for the previous push. Other events get a group of
+# their own, so they are never cancelled.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.head_ref || github.run_id }}
+  cancel-in-progress: true
+
 jobs:
   build-wheels:
     name: Build wheels on ${{ matrix.os }}
