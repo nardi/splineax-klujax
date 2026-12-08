@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.0.post9
+
+- Build wheels for Python 3.15. The CI workflow tests the wheels with jax 0.10, 0.11 and 0.12.
+
 ## 0.5.0.post8
 
 - Fix `factor` returning the handle of a rejected `refactor_with_status`. A factorization that reused the pivots of an older matrix is now flagged, and `factor` replaces it with a fresh factorization under the same content key instead of deduplicating onto it.
